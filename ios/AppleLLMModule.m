@@ -21,6 +21,9 @@ RCT_EXTERN_METHOD(generateText : (NSDictionary *)options resolve : (
 RCT_EXTERN_METHOD(configureSession : (NSDictionary *)config resolve : (
     RCTPromiseResolveBlock)resolve rejecter : (RCTPromiseRejectBlock)reject)
 
+RCT_EXTERN_METHOD(prewarmSession : (NSString *)prompt resolve : (RCTPromiseResolveBlock)
+                      resolve rejecter : (RCTPromiseRejectBlock)reject)
+
 RCT_EXTERN_METHOD(resetSession : (RCTPromiseResolveBlock)
                       resolve rejecter : (RCTPromiseRejectBlock)reject)
 

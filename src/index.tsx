@@ -159,6 +159,19 @@ export class AppleLLMSession {
   }
 
   /**
+   * Prewarm the session to prepare the model for faster inference.
+   * This should be called after configure() but before the first generation request.
+   * Prewarming helps reduce latency on the first actual generation call.
+   * 
+   * @param prompt Optional prompt to prewarm with. Providing a representative prompt
+   *               can help the model prepare better for similar queries.
+   */
+  async prewarm(prompt?: string): Promise<boolean> {
+    this.ensureConfigured();
+    return AppleLLMModule.prewarmSession(prompt || null);
+  }
+
+  /**
    * Dispose of the session and clean up resources
    */
   dispose(): void {

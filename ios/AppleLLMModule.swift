@@ -472,6 +472,33 @@ class AppleLLMModule: RCTEventEmitter {
   }
   
   @objc
+  func prewarmSession(
+    _ prompt: String?,
+    resolve: @escaping RCTPromiseResolveBlock,
+    rejecter reject: @escaping RCTPromiseRejectBlock
+  ) {
+    guard let session = session else {
+      reject("NO_SESSION", "No active session to prewarm", nil)
+      return
+    }
+    
+    Task {
+      do {
+        if let prompt = prompt, !prompt.isEmpty {
+          // Prewarm with a specific prompt for better context preparation
+          try await session.prewarm(with: prompt)
+        } else {
+          // Prewarm without a specific prompt
+          try await session.prewarm()
+        }
+        resolve(true)
+      } catch {
+        reject("PREWARM_FAILED", "Failed to prewarm session: \(error.localizedDescription)", error)
+      }
+    }
+  }
+  
+  @objc
   func resetSession(
     _ resolve: @escaping RCTPromiseResolveBlock,
     rejecter reject: @escaping RCTPromiseRejectBlock
