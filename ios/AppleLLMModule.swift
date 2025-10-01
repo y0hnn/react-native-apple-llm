@@ -37,7 +37,7 @@ class BridgeTool: Tool, @unchecked Sendable {
             throw NSError(domain: "BridgeToolError", code: 1, userInfo: [NSLocalizedDescriptionKey: "Module reference lost"])
         }
     
-        let invocationArgs = try module.flattenGeneratedContent(arguments) as? [String: Any] ?? [:]
+  let invocationArgs = try module.flattenContent(arguments) as? [String: Any] ?? [:]
         
         let id = UUID().uuidString
         return GeneratedContent(try await module.invokeTool(name: name, id: id, parameters: invocationArgs))
@@ -47,7 +47,7 @@ class BridgeTool: Tool, @unchecked Sendable {
 @objc(AppleLLMModule)
 @available(iOS 26, *)
 @objcMembers
-class AppleLLMModule: RCTEventEmitter {
+class AppleLLMModule: RCTEventEmitter, @unchecked Sendable {
 
   @objc
   override static func moduleName() -> String! {
@@ -74,20 +74,16 @@ class AppleLLMModule: RCTEventEmitter {
     rejecter reject: @escaping RCTPromiseRejectBlock
   ) {
     #if canImport(FoundationModels)
-      if #available(iOS 26, *) {
-        // SystemLanguageModel is available in FoundationModels
-        let model = SystemLanguageModel.default
-        switch model.availability {
-        case .available:
-          resolve("available")
-        case .unavailable(.appleIntelligenceNotEnabled):
-          resolve("appleIntelligenceNotEnabled")
-        case .unavailable(.modelNotReady):
-          resolve("modelNotReady")
-        default:
-          resolve("unavailable")
-        }
-      } else {
+      // SystemLanguageModel is available in FoundationModels (iOS 26+)
+      let model = SystemLanguageModel.default
+      switch model.availability {
+      case .available:
+        resolve("available")
+      case .unavailable(.appleIntelligenceNotEnabled):
+        resolve("appleIntelligenceNotEnabled")
+      case .unavailable(.modelNotReady):
+        resolve("modelNotReady")
+      default:
         resolve("unavailable")
       }
     #else
@@ -221,6 +217,33 @@ class AppleLLMModule: RCTEventEmitter {
       schema: schema
     )
   }
+  func flattenContent(_ content: Any) throws -> Any {
+    if let generatedContent = content as? GeneratedContent {
+      return try flattenGeneratedContent(generatedContent)
+    }
+
+    if let stringVal = content as? String {
+      return stringVal
+    }
+    if let intVal = content as? Int {
+      return intVal
+    }
+    if let doubleVal = content as? Double {
+      return doubleVal
+    }
+    if let boolVal = content as? Bool {
+      return boolVal
+    }
+    if let dictVal = content as? [String: Any] {
+      return dictVal
+    }
+    if let arrayVal = content as? [Any] {
+      return arrayVal
+    }
+
+    return String(describing: content)
+  }
+
   func flattenGeneratedContent(_ content: GeneratedContent) throws -> Any {
     // Try extracting known primitive types
     if let stringVal = try? content.value(String.self) {
@@ -283,7 +306,7 @@ class AppleLLMModule: RCTEventEmitter {
           options: GenerationOptions(sampling: .greedy)
         )
         print("result: \((result.content))")
-        let flattened = try flattenGeneratedContent(result.content)
+  let flattened = try flattenContent(result.content)
         resolve(flattened)
 
       } catch {
@@ -316,7 +339,9 @@ class AppleLLMModule: RCTEventEmitter {
           options: GenerationOptions(sampling: .greedy)
         )
         print("result: \((result.content))")
-        resolve(result.content)
+
+        let flattened = try self.flattenContent(result.content)
+        resolve(flattened)
 
       } catch let error{
         let errorMessage = handleGeneratedError(error as! LanguageModelSession.GenerationError)
@@ -406,8 +431,9 @@ class AppleLLMModule: RCTEventEmitter {
           to: prompt,
           options: generationOptions
         )
-        
-        resolve(result.content)
+
+        let flattened = try self.flattenContent(result.content)
+        resolve(flattened)
         
       } catch let error {
         let errorMessage = handleGeneratedError(error as! LanguageModelSession.GenerationError)
@@ -482,20 +508,14 @@ class AppleLLMModule: RCTEventEmitter {
       return
     }
     
-    Task {
-      do {
-        if let prompt = prompt, !prompt.isEmpty {
-          // Prewarm with a specific prompt for better context preparation
-          try await session.prewarm(with: prompt)
-        } else {
-          // Prewarm without a specific prompt
-          try await session.prewarm()
-        }
-        resolve(true)
-      } catch {
-        reject("PREWARM_FAILED", "Failed to prewarm session: \(error.localizedDescription)", error)
-      }
+    if let prompt = prompt, !prompt.isEmpty {
+      // Prewarm with a specific prompt prefix for better context preparation
+      session.prewarm(promptPrefix: Prompt(prompt))
+    } else {
+      // Prewarm without a specific prompt
+      session.prewarm()
     }
+    resolve(true)
   }
   
   @objc
